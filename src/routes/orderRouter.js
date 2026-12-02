@@ -5,9 +5,22 @@ const { authRouter } = require('./authRouter.js');
 const { asyncHandler, StatusCodeError } = require('../endpointHelper.js');
 
 const orderRouter = express.Router();
+let enableChaos = false;
 
 const metrics = require('../metrics.js');
 const logger = require('../logger.js')
+
+orderRouter.put(
+  '/chaos/:state',
+  authRouter.authenticateToken,
+  asyncHandler(async (req, res) => {
+    if (req.user.isRole(Role.Admin)) {
+      enableChaos = req.params.state === 'true';
+    }
+
+    res.json({ chaos: enableChaos });
+  })
+);
 
 orderRouter.docs = [
   {
@@ -74,6 +87,13 @@ orderRouter.get(
     res.json(await DB.getOrders(req.user, req.query.page));
   })
 );
+
+orderRouter.post('/', (req, res, next) => {
+  if (enableChaos && Math.random() < 0.5) {
+    throw new StatusCodeError('Chaos monkey', 500);
+  }
+  next();
+});
 
 // createOrder
 orderRouter.post('/', authRouter.authenticateToken, asyncHandler(async (req, res) => {
